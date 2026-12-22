@@ -1,0 +1,56 @@
+{
+  "chaveiro-nome": {
+    "larguras": [
+      800,
+      520
+    ],
+    "impressao": 12,
+    "giro": 36,
+    "proporcao": 1.25
+  },
+  "dragao-articulado": {
+    "larguras": [
+      800,
+      520
+    ],
+    "impressao": 12,
+    "giro": 36,
+    "proporcao": 1.25
+  },
+  "letreiro-3d": {
+    "larguras": [
+      800,
+      520
+    ],
+    "impressao": 12,
+    "giro": 36,
+    "proporcao": 1.25
+  },
+  "logo-placa": {
+    "larguras": [
+      800,
+      520
+    ],
+    "impressao": 0,
+    "giro": 31,
+    "proporcao": 1.25
+  },
+  "luminaria-litofania": {
+    "larguras": [
+      800,
+      520
+    ],
+    "impressao": 12,
+    "giro": 36,
+    "proporcao": 1.25
+  },
+  "suporte-celular": {
+    "larguras": [
+      800,
+      520
+    ],
+    "impressao": 12,
+    "giro": 36,
+    "proporcao": 1.25
+  }
+}

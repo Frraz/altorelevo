@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+/* Tokens — ver DESIGN.md */
+@theme {
+  --color-wine-950: #1e050c;
+  --color-wine-900: #350c17;
+  --color-wine-800: #4a1424;
+  --color-wine-700: #6b2235;
+  --color-gold-300: #efc77d;
+  --color-gold-400: #e2af54;
+  --color-gold-600: #a9762b;
+  --color-cream-50: #fbf7ee;
+  --color-cream-100: #f5eedc;
+  --color-cream-200: #ebdfc4;
+  --color-cream-300: #d9c7a8;
+  --color-ink: #2a0911;
+
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+
+  --ease-print: cubic-bezier(0.2, 0.7, 0.1, 1);
+
+  --text-display: clamp(3.1rem, 1.6rem + 5.4vw, 6.6rem);
+  --text-display--line-height: 0.95;
+  --text-display--letter-spacing: -0.035em;
+  --text-hero: clamp(2.4rem, 1.3rem + 2.4vw, 4.25rem);
+  --text-hero--line-height: 1;
+  --text-hero--letter-spacing: -0.03em;
+  --text-title: clamp(2.25rem, 1.5rem + 2.6vw, 3.75rem);
+  --text-title--line-height: 1.02;
+  --text-title--letter-spacing: -0.025em;
+  --text-lede: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
+  --text-lede--line-height: 1.5;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--color-wine-900);
+    color: var(--color-cream-100);
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-gold-400);
+    color: var(--color-wine-950);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold-400);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  .on-cream :focus-visible {
+    outline-color: var(--color-wine-900);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@layer components {
+  .wrap {
+    width: 100%;
+    max-width: 1320px;
+    margin-inline: auto;
+    padding-inline: clamp(1.25rem, 0.5rem + 3.5vw, 4rem);
+  }
+
+  /* trilho horizontal: começa alinhado à coluna do conteúdo e vai até a borda */
+  .rail {
+    --rail-pad: max(
+      clamp(1.25rem, 0.5rem + 3.5vw, 4rem),
+      calc((100vw - 1320px) / 2 + clamp(1.25rem, 0.5rem + 3.5vw, 4rem))
+    );
+    padding-inline: var(--rail-pad);
+    scroll-padding-inline: var(--rail-pad);
+    scrollbar-width: none;
+  }
+  .rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* luz de estúdio: um foco quente e suave sobre o vinho, sem textura */
+  .stage-light {
+    background-image:
+      radial-gradient(60% 55% at 72% 48%, rgb(226 175 84 / 0.10), transparent 70%),
+      radial-gradient(90% 70% at 50% 0%, rgb(255 255 255 / 0.035), transparent 60%);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 3rem;
+    padding: 0.8rem 1.4rem;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1.2;
+    transition:
+      background-color 200ms var(--ease-print),
+      color 200ms var(--ease-print),
+      border-color 200ms var(--ease-print),
+      transform 200ms var(--ease-print);
+  }
+  .btn:active {
+    transform: translateY(1px);
+  }
+  .btn-gold {
+    background: var(--color-gold-400);
+    color: var(--color-wine-950);
+  }
+  .btn-gold:hover {
+    background: var(--color-gold-300);
+  }
+  .btn-line {
+    border: 1.5px solid rgb(245 238 220 / 0.35);
+    color: var(--color-cream-100);
+  }
+  .btn-line:hover {
+    border-color: var(--color-cream-100);
+  }
+  .btn-wine {
+    background: var(--color-wine-900);
+    color: var(--color-cream-100);
+  }
+  .btn-wine:hover {
+    background: var(--color-wine-800);
+  }
+
+  .link-underline {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 100% 1px;
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    padding-bottom: 2px;
+    transition: background-size 250ms var(--ease-print);
+  }
+  .link-underline:hover {
+    background-size: 0% 1px;
+    background-position: 100% 100%;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* barra que enche enquanto a peça da vez está na vitrine */
+@keyframes fill-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Lenis */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-stopped {
+  overflow: clip;
+}
