@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+catalogo-originais
+*.tsbuildinfo
+next-env.d.ts
+Dockerfile
+.dockerignore
+nginx.conf

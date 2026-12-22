@@ -1,0 +1,9 @@
+services:
+  site:
+    build: ./web
+    image: altorelevo-site
+    container_name: altorelevo-site
+    restart: unless-stopped
+    ports:
+      # Só localhost: o proxy reverso do VPS (com HTTPS) encaminha o domínio para cá.
+      - "127.0.0.1:${PORTA:-8080}:80"
