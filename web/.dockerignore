@@ -6,4 +6,3 @@ catalogo-originais
 next-env.d.ts
 Dockerfile
 .dockerignore
-nginx.conf
