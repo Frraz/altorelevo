@@ -1,0 +1,34 @@
+# Dependências e builds
+node_modules/
+web/.next/
+web/out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Ambiente e segredos
+.env*
+!.env.example
+*.pem
+
+# Python
+brand/.venv/
+__pycache__/
+brand/src/_cache/
+
+# Renders brutos e intermediários (ficam só na máquina local)
+models/logs/
+models/previas/
+models/giro-src/
+web/catalogo-originais/
+*.blend1
+
+# Assets do Poly Haven (baixe com: python3 models/assets/baixar.py)
+models/assets/hdri/
+models/assets/tex/
+models/assets/modelos/
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
