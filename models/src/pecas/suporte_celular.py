@@ -6,10 +6,12 @@ pela geometria: costas no plano do encosto, desliza até a quina tocar o piso do
 o lábio é desenhado para encostar na frente do aparelho.
 """
 import math
+import subprocess
 
 import bmesh
 import bpy
 from lib import *
+from lib import FONTES, RAIZ
 from mathutils import Matrix, Vector
 
 CAMERA = dict(azimute=-32, elevacao=14, folga=1.12, focal=85)
@@ -53,56 +55,150 @@ def caixa(nome, lx, ly, lz, centro):
     return ob
 
 
-def celular():
-    """Aparelho genérico: corpo de alumínio grafite com cantos arredondados e tela acesa."""
-    corpo = caixa("celular", W_CEL, T_CEL, H_CEL, (0, -T_CEL / 2, H_CEL / 2))
-    b = corpo.modifiers.new("cantos", "BEVEL")
-    b.width = 0.0034
-    b.segments = 6
-    aplicar_mods(corpo)
-    suavizar_por_angulo(corpo, 40)
-    mc = bpy.data.materials.new("metal-grafite")
-    mc.use_nodes = True
-    p = mc.node_tree.nodes["Principled BSDF"]
-    p.inputs["Base Color"].default_value = srgb("#2c2d31")
-    p.inputs["Metallic"].default_value = 0.9
-    p.inputs["Roughness"].default_value = 0.32
-    aplicar(corpo, mc)
+TELA_PNG = RAIZ / "models/assets/tex/tela-celular.png"
 
-    # tela: placa de vidro com papel de parede em degradê, levemente à frente do corpo
-    tela = caixa_arredondada("tela", W_CEL - 0.0028, H_CEL - 0.0028, 0.0003, 0.0045, 8)
-    tela.matrix_world = Matrix.Translation((0, -T_CEL - 0.00005, H_CEL / 2)) @ Matrix.Rotation(math.pi / 2, 4, "X") @ Matrix.Translation((0, 0, 0))
-    bpy.ops.object.transform_apply(location=True, rotation=True)
-    mt = bpy.data.materials.new("tela")
+
+def gerar_tela():
+    """Tela de bloqueio (10 px/mm): papel de parede em manchas desfocadas, data, hora,
+    câmera frontal, barra inferior, cantos arredondados e a borda preta do painel."""
+    if TELA_PNG.exists():
+        return
+    TELA_PNG.parent.mkdir(parents=True, exist_ok=True)
+    w, h = 703, 1508
+    fonte = str(FONTES / "Montserrat-SemiBold.ttf")
+    fonte_fina = str(FONTES / "Montserrat-Medium.ttf")
+    subprocess.run([
+        "magick", "-size", f"{w}x{h}", "xc:#10172a",
+        "(", "-size", f"{w}x{h}", "xc:none",
+        "-fill", "#e9844a", "-draw", "circle 540,1180 540,1560",
+        "-fill", "#b8437a", "-draw", "circle 110,860 110,1200",
+        "-fill", "#2c7190", "-draw", "circle 620,330 620,640",
+        "-fill", "#f4c07a", "-draw", "circle 230,1430 230,1640",
+        "-fill", "#5a3d8f", "-draw", "circle 150,240 150,470",
+        "-blur", "0x150", ")", "-composite",
+        "-attenuate", "0.12", "+noise", "Gaussian",
+        "-gravity", "north", "-fill", "#fbf3e8",
+        "-font", fonte_fina, "-pointsize", "34", "-annotate", "+0+205", "terça-feira, 22 de dezembro",
+        "-font", fonte, "-pointsize", "200", "-annotate", "+0+245", "10:42",
+        "-gravity", "northwest",
+        "-fill", "#ffffffd0", "-draw", "roundrectangle 256,1462 446,1472 5,5",
+        "-fill", "#050505", "-draw", "circle 351,58 351,76",
+        "(", "-size", f"{w}x{h}", "xc:black", "-fill", "white", "-draw", f"roundrectangle 13,13 {w - 14},{h - 14} 82,82", ")",
+        "-compose", "multiply", "-composite",
+        str(TELA_PNG),
+    ], check=True)
+
+
+def _mat(nome, cor_hex, rough, metal=0.0, coat=0.0, coat_rough=0.05):
+    m = bpy.data.materials.new(nome)
+    m.use_nodes = True
+    p = m.node_tree.nodes["Principled BSDF"]
+    p.inputs["Base Color"].default_value = srgb(cor_hex)
+    p.inputs["Roughness"].default_value = rough
+    p.inputs["Metallic"].default_value = metal
+    p.inputs["Coat Weight"].default_value = coat
+    p.inputs["Coat Roughness"].default_value = coat_rough
+    return m
+
+
+def _cilindro(nome, r, z0, z1, x, y, mat):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=r, depth=z1 - z0, location=(x, y, (z0 + z1) / 2))
+    ob = bpy.context.active_object
+    ob.name = nome
+    chanfro(ob, min(0.00025, (z1 - z0) / 3), 3, 40)
+    aplicar_mods(ob)
+    aplicar(ob, mat)
+    return ob
+
+
+def celular():
+    """Aparelho realista: moldura de alumínio, vidro na frente e atrás, módulo de câmera
+    com duas lentes e flash, botões laterais e tela de bloqueio acesa.
+
+    Montado deitado (frente para +z, z = 0 nas costas) e depois posto de pé com a frente
+    para -y, as costas em y = 0 e a base em z = 0, como o resto do arquivo espera."""
+    gerar_tela()
+    R = 0.0095  # raio dos cantos em planta
+    T = T_CEL
+    metal = _mat("celular-aluminio", "#55585f", 0.24, metal=1.0)
+    vidro_tras = _mat("celular-vidro-fosco", "#2f3644", 0.38, coat=1.0, coat_rough=0.3)
+    vidro_cam = _mat("celular-vidro-camera", "#262c38", 0.08, coat=1.0, coat_rough=0.02)
+    lente = _mat("celular-lente", "#04060a", 0.03, coat=1.0, coat_rough=0.0)
+    lente.node_tree.nodes["Principled BSDF"].inputs["Coat Tint"].default_value = srgb("#9fb3ff")
+    flash = _mat("celular-flash", "#ece4d2", 0.35)
+
+    corpo = caixa_arredondada("celular", W_CEL, H_CEL, T, R, 20)
+    b = corpo.modifiers.new("borda", "BEVEL")
+    b.width = 0.0011
+    b.segments = 5
+    b.limit_method = "ANGLE"
+    b.angle_limit = math.radians(30)
+    aplicar_mods(corpo)
+    aplicar(corpo, metal)
+
+    def placa(nome, lx, ly, lz, r, z0, mat, x=0.0, y=0.0):
+        ob = caixa_arredondada(nome, lx, ly, lz, r, 20)
+        ob.location = (x, y, z0)
+        bpy.ops.object.transform_apply(location=True)
+        chanfro(ob, min(0.0003, lz / 3), 3, 30)
+        aplicar_mods(ob)
+        aplicar(ob, mat)
+        return ob
+
+    # costas de vidro fosco (0,05 mm além do alumínio) e o módulo da câmera
+    partes = [corpo, placa("vidro-tras", W_CEL - 0.0012, H_CEL - 0.0012, 0.0005, R - 0.0006, -0.00005, vidro_tras)]
+    cx, cy, lado = W_CEL / 2 - 0.0035 - 0.0145, H_CEL / 2 - 0.0035 - 0.0145, 0.029
+    z_mod = -0.00005 - 0.0012
+    partes.append(placa("modulo-camera", lado, lado, 0.0012, 0.0065, z_mod, vidro_cam, cx, cy))
+    for dx, dy in ((-0.0068, 0.0068), (0.0068, -0.0068)):
+        partes.append(_cilindro("anel-lente", 0.0056, z_mod - 0.0011, z_mod + 0.0001, cx + dx, cy + dy, metal))
+        partes.append(_cilindro("lente", 0.0043, z_mod - 0.0013, z_mod - 0.0009, cx + dx, cy + dy, lente))
+    partes.append(_cilindro("flash", 0.0019, z_mod - 0.0002, z_mod + 0.0001, cx + 0.0068, cy + 0.0068, flash))
+    # botões: liga/desliga à direita, volume à esquerda (vistos de frente)
+    for x, y, comp in ((W_CEL / 2, 0.022, 0.018), (-W_CEL / 2, 0.036, 0.011), (-W_CEL / 2, 0.021, 0.011)):
+        bt = caixa("botao", 0.0012, comp, 0.0026, (x + math.copysign(0.0002, x), y, T / 2))
+        chanfro(bt, 0.0004, 3, 40)
+        aplicar_mods(bt)
+        aplicar(bt, metal)
+        partes.append(bt)
+    selecionar(*partes, ativo=corpo)
+    bpy.ops.object.join()
+    corpo = bpy.context.active_object
+    corpo.name = "celular"
+    suavizar_por_angulo(corpo, 30)
+
+    # vidro da frente com a tela: a imagem já traz a borda preta e os cantos do painel
+    tela = placa("tela", W_CEL - 0.0012, H_CEL - 0.0012, 0.0005, R - 0.0006, T - 0.00045, bpy.data.materials.new("tela"))
+    suavizar_por_angulo(tela, 30)
+    mt = tela.data.materials[0]
     mt.use_nodes = True
     nt = mt.node_tree
     bt = nt.nodes["Principled BSDF"]
-    bt.inputs["Base Color"].default_value = (0.004, 0.004, 0.005, 1)
-    bt.inputs["Roughness"].default_value = 0.06
-    bt.inputs["Specular IOR Level"].default_value = 0.35  # vidro com antirreflexo: o papel de parede aparece
+    bt.inputs["Base Color"].default_value = (0.003, 0.003, 0.004, 1)
+    bt.inputs["Roughness"].default_value = 0.02
+    bt.inputs["Specular IOR Level"].default_value = 0.4
     coord = nt.nodes.new("ShaderNodeTexCoord")
+    img = nt.nodes.new("ShaderNodeTexImage")
+    img.image = bpy.data.images.load(str(TELA_PNG), check_existing=True)
+    img.extension = "CLIP"
+    # depois de posto de pé (transformação aplicada): x = largura, z = altura
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    junta = nt.nodes.new("ShaderNodeCombineXYZ")
     nt.links.new(coord.outputs["Generated"], sep.inputs[0])
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].color = srgb("#1d2f5a")
-    ramp.color_ramp.elements.new(0.55).color = srgb("#b4507a")
-    ramp.color_ramp.elements[-1].color = srgb("#f3b66a")
-    nt.links.new(sep.outputs["Z"], ramp.inputs[0])  # transformações já aplicadas: Z = altura da tela
-    nt.links.new(ramp.outputs[0], bt.inputs["Emission Color"])
-    bt.inputs["Emission Strength"].default_value = 1.3
-    aplicar(tela, mt)
+    nt.links.new(sep.outputs["X"], junta.inputs["X"])
+    nt.links.new(sep.outputs["Z"], junta.inputs["Y"])
+    nt.links.new(junta.outputs[0], img.inputs["Vector"])
+    nt.links.new(img.outputs["Color"], bt.inputs["Emission Color"])
+    bt.inputs["Emission Strength"].default_value = 1.1
 
-    # relógio da tela de bloqueio
-    hora = texto("10:42", 0.014, 0.0001, peso="SemiBold", nome="hora")
-    hora.matrix_world = Matrix.Translation((0, -T_CEL - 0.0004, H_CEL * 0.76)) @ Matrix.Rotation(math.pi / 2, 4, "X")
-    bpy.ops.object.transform_apply(location=True, rotation=True)
-    mh = emissivo("#fdf6ea", 2.2)
-    mh.name = "tela-hora"
-    aplicar(hora, mh)
-    selecionar(corpo, tela, hora, ativo=corpo)
-    for o in (corpo, tela, hora):
+    # de pé: frente para -y, costas em y = 0, base em z = 0
+    pe = Matrix.Translation((0, 0, H_CEL / 2)) @ Matrix.Rotation(math.pi / 2, 4, "X")
+    for o in (corpo, tela):
+        o.matrix_world = pe @ o.matrix_world
         o["nao_impresso"] = True
-    return [corpo, tela, hora]
+    selecionar(corpo, tela, ativo=corpo)
+    bpy.ops.object.transform_apply(location=True, rotation=True)
+    return [corpo, tela]
 
 
 def construir():

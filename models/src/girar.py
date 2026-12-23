@@ -1,7 +1,7 @@
 """Giro fotográfico da vitrine: a peça sendo impressa e depois girando 360°.
 
-    blender -b -P models/src/girar.py -- <slug> [--giro=36] [--impressao=12] [--tam=800x1000]
-                                                [--amostras=48] [--so=i|g] [--inclinar=31]
+    blender -b -P models/src/girar.py -- <slug> [--giro=144] [--impressao=12] [--tam=800x1000]
+                                                [--amostras=24] [--teste] [--so=i|g] [--inclinar=31]
 
 Usa a mesma luz das fotos (cena.cena_mesa), mas o tampo vira "shadow catcher" e o fundo
 sai transparente: a sombra de verdade cai sobre o vinho do site. Os quadros saem em
@@ -31,11 +31,15 @@ import lib  # noqa: E402
 args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 slug = args[0]
 opts = dict(a[2:].split("=", 1) for a in args if a.startswith("--") and "=" in a)
-N_GIRO = int(opts.get("giro", 36))
+N_GIRO = int(opts.get("giro", 144))
 N_IMP = int(opts.get("impressao", 12))
 N_INCL = int(opts.get("inclinar", 0))
 LARG, ALT = (int(x) for x in opts.get("tam", "800x1000").split("x"))
-AMOSTRAS = int(opts.get("amostras", 48))
+AMOSTRAS = int(opts.get("amostras", 24))
+# --teste: poucos quadros espalhados (confere sombra, enquadramento e tempo antes do lote)
+TESTE = "--teste" in args
+# --quadros=0,72: só esses quadros do giro (sem impressão)
+QUADROS = [int(x) for x in opts["quadros"].split(",")] if "quadros" in opts else None
 SO = opts.get("so", "ig")
 SAIDA = lib.RAIZ / "models/giro-src" / slug
 
@@ -62,12 +66,60 @@ antes = set(bpy.data.objects)
 cam = cena.cena_mesa(pecas, **conf_cam, **conf_cena)
 for o in set(bpy.data.objects) - antes:
     if o.name.startswith("mesa"):
+        # o "shadow catcher" é liso: com a madeira (normal map) os veios viravam riscos na
+        # sombra, e o tampo de 3 m garante que a sombra acabe antes da borda do quadro
         o.is_shadow_catcher = True
+        o.scale = (2, 2, 1)
+        liso = bpy.data.materials.new("mesa-lisa")
+        liso.use_nodes = True
+        b = liso.node_tree.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = lib.srgb("#b9a89a")
+        b.inputs["Roughness"].default_value = 0.8
+        o.data.materials.clear()
+        o.data.materials.append(liso)
     elif o.name.startswith("parede"):
-        o.visible_camera = False  # continua rebatendo luz e aparecendo nos reflexos
-        o.visible_shadow = False  # senão faz sombra no "shadow catcher" inteiro
+        # sem parede: a oclusão dela virava uma faixa escura no catcher
+        bpy.data.objects.remove(o, do_unlink=True)
+# janela mais alta e maior: sombra curta e macia, que cabe inteira no quadro
+jan = bpy.data.objects.get("janela")
+if jan:
+    lo_, hi_ = lib.bbox(pecas)
+    base = Vector(((lo_.x + hi_.x) / 2, (lo_.y + hi_.y) / 2, 0))
+    v = jan.location - base
+    plano = Vector((v.x, v.y, 0))
+    d = v.length
+    elev = math.radians(giro_conf.get("elev_luz", 62))
+    jan.location = base + plano.normalized() * d * math.cos(elev) * 0.85 + Vector((0, 0, d * math.sin(elev)))
+    jan.data.size *= 1.4
+    jan.data.size_y *= 1.4
+    jan.rotation_euler = (base - jan.location).to_track_quat("-Z", "Y").to_euler()
+# só a janela desenha sombra no catcher: o recorte (baixo, atrás) e o rebatedor faziam
+# sombras compridas que saíam do quadro
+for nome in ("recorte", "rebatedor"):
+    if bpy.data.objects.get(nome):
+        bpy.data.objects[nome].data.use_shadow = False
+# luz da própria peça (lâmpada) não ilumina o tampo: senão, para o catcher, a cúpula e a
+# base "tapam" essa luz e viram um leque de sombra
+_receptores = bpy.data.collections.new("recebe-luz-da-peca")
+for o in pecas:
+    _receptores.objects.link(o)
+for o in bpy.data.objects:
+    if o.type == "LIGHT" and o.get("da_peca"):
+        o.light_linking.receiver_collection = _receptores
 cam.data.dof.use_dof = False
 lib.configurar_render(LARG, ALT, AMOSTRAS, transparente=True)
+# 156 quadros por peça na CPU: o mesmo visual com menos custo por quadro. Subsurface
+# Burley em vez de random walk (a borda translúcida do PLA tem 1–2 mm, não muda nada),
+# menos rebatimentos (o fundo é transparente) e o adaptativo um pouco mais folgado.
+_c = bpy.context.scene.cycles
+_c.adaptive_threshold = float(opts.get("limiar", 0.03))
+_c.max_bounces, _c.diffuse_bounces, _c.glossy_bounces = 8, 3, 3
+_c.transmission_bounces = 8
+for _m in bpy.data.materials:
+    if _m.node_tree:
+        for _n in _m.node_tree.nodes:
+            if _n.type == "BSDF_PRINCIPLED":
+                _n.subsurface_method = "BURLEY"
 
 
 def enquadrar(cam, objs, folga):
@@ -188,7 +240,7 @@ def impressao():
         o.hide_render = True
     for o in impressas:
         o.hide_render = True
-    for k in range(N_IMP):
+    for k in ((2, 8) if TESTE else range(N_IMP)):
         # começa já com algumas camadas e para pouco antes do fim (o quadro g-00 completa)
         h = zmax * (0.06 + 0.9 * k / max(1, N_IMP - 1))
         h = round(h / lib.CAMADA) * lib.CAMADA + 1e-6
@@ -212,13 +264,13 @@ def giro():
             pivo.rotation_euler.z = math.radians(a)
             render(f"g-{k:02d}")
     else:
-        for k in range(N_GIRO):
+        for k in (QUADROS or ((0, N_GIRO // 4, N_GIRO // 2, 3 * N_GIRO // 4) if TESTE else range(N_GIRO))):
             pivo.rotation_euler.z = -math.tau * k / N_GIRO
             render(f"g-{k:02d}")
     pivo.rotation_euler.z = 0
 
 
-if "i" in SO and N_IMP and not N_INCL:
+if "i" in SO and N_IMP and not N_INCL and not QUADROS:
     impressao()
 if "g" in SO:
     giro()
