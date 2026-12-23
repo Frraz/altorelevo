@@ -5,7 +5,7 @@
       520
     ],
     "impressao": 12,
-    "giro": 36,
+    "giro": 144,
     "proporcao": 1.25
   },
   "dragao-articulado": {
@@ -14,7 +14,7 @@
       520
     ],
     "impressao": 12,
-    "giro": 36,
+    "giro": 144,
     "proporcao": 1.25
   },
   "letreiro-3d": {
@@ -23,7 +23,7 @@
       520
     ],
     "impressao": 12,
-    "giro": 36,
+    "giro": 144,
     "proporcao": 1.25
   },
   "logo-placa": {
@@ -41,7 +41,7 @@
       520
     ],
     "impressao": 12,
-    "giro": 36,
+    "giro": 144,
     "proporcao": 1.25
   },
   "suporte-celular": {
@@ -50,7 +50,7 @@
       520
     ],
     "impressao": 12,
-    "giro": 36,
+    "giro": 144,
     "proporcao": 1.25
   }
 }

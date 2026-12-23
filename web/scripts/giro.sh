@@ -14,7 +14,7 @@ for slug in "${slugs[@]}"; do
     mkdir -p "public/giro/$slug/$w"
     rm -f "public/giro/$slug/$w"/*.webp
     for f in "$ORIG/$slug"/[ig]-*.png; do
-      q=$([ "$w" = 520 ] && echo 74 || echo 80)
+      q=$([ "$w" = 520 ] && echo 66 || echo 72)
       magick "$f" -resize "${w}x" -strip -define webp:alpha-quality=90 -quality "$q" "public/giro/$slug/$w/$(basename "${f%.png}").webp"
     done
   done

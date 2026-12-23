@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /**
  * Giro fotográfico: sequência de renders do Blender (models/src/girar.py) desenhada num
  * canvas. Toca a impressão subindo uma vez e depois gira 360°; arrastar gira à mão,
- * com inércia, e as setas do teclado também. Entre dois quadros a imagem é misturada,
- * então o giro lento fica contínuo mesmo com 48 quadros por volta.
+ * com inércia, e as setas do teclado também. No giro cada quadro aparece inteiro (nunca
+ * dois misturados, que viravam um "fantasma"): com 144 quadros por volta, 2,5° de um
+ * para o outro, o movimento já é contínuo. Só a inclinação da placa mistura quadros.
  */
 export type FrameSet = {
   /** larguras disponíveis (px), da maior para a menor */
@@ -22,7 +23,7 @@ export type FrameSet = {
 const pad = (n: number) => String(n).padStart(2, "0");
 const url = (slug: string, w: number, tipo: "i" | "g", n: number) => `/giro/${slug}/${w}/${tipo}-${pad(n)}.webp`;
 
-/** Carrega uma lista de imagens em ordem de prioridade (um a cada 4 primeiro). */
+/** Carrega uma lista de imagens em ordem de prioridade (um a cada 8 primeiro). */
 function useFrames(slug: string, frames: FrameSet, largura: number | null) {
   const imgs = useRef<{ i: (HTMLImageElement | null)[]; g: (HTMLImageElement | null)[] }>({ i: [], g: [] });
   const [pronto, setPronto] = useState(0); // incrementa a cada lote carregado (redesenha)
@@ -33,7 +34,8 @@ function useFrames(slug: string, frames: FrameSet, largura: number | null) {
     imgs.current = { i: Array(frames.impressao).fill(null), g: Array(frames.giro).fill(null) };
     const fila: ["i" | "g", number][] = [];
     for (let n = 0; n < frames.impressao; n++) fila.push(["i", n]);
-    for (let n = 0; n < frames.giro; n += 4) fila.push(["g", n]);
+    for (let n = 0; n < frames.giro; n += 8) fila.push(["g", n]);
+    for (let n = 4; n < frames.giro; n += 8) fila.push(["g", n]);
     for (let n = 0; n < frames.giro; n++) if (n % 4) fila.push(["g", n]);
     let pos = 0;
     const proximo = async (): Promise<void> => {
@@ -49,7 +51,7 @@ function useFrames(slug: string, frames: FrameSet, largura: number | null) {
         }
         if (!vivo) return;
         imgs.current[tipo][n] = img;
-        if (pos % 4 === 0 || pos === fila.length) setPronto((p) => p + 1);
+        if (pos % 8 === 0 || pos === fila.length) setPronto((p) => p + 1);
       }
     };
     // 3 downloads em paralelo
@@ -164,6 +166,11 @@ export function Turntable({
       const n = Math.min(frames.impressao - 1, Math.floor(s.t * frames.impressao));
       const img = imgs.current.i[n] ?? maisProximo(imgs.current.i, n);
       if (img) cabe(img, 1);
+    } else if (modo === "girar") {
+      const total = frames.giro;
+      const n = Math.round(((s.f % total) + total) % total) % total;
+      const img = imgs.current.g[n] ?? maisProximo(imgs.current.g, n);
+      if (img) cabe(img, 1);
     } else {
       const total = frames.giro;
       const f = ((s.f % total) + total) % total;
@@ -176,7 +183,7 @@ export function Turntable({
       if (ib && mix > 0.02) cabe(ib, mix);
     }
     ctx.globalAlpha = 1;
-  }, [frames.impressao, frames.giro, imgs]);
+  }, [frames.impressao, frames.giro, imgs, modo]);
 
   // laço de animação (só roda enquanto o componente está na tela)
   useEffect(() => {
@@ -192,7 +199,7 @@ export function Turntable({
         raf = requestAnimationFrame(passo);
       }
     });
-    const VOLTA_S = 16; // segundos por volta no giro automático
+    const VOLTA_S = 18; // segundos por volta no giro automático
     const IMPRESSAO_S = 2.6;
     const passo = (agora: number) => {
       const dt = Math.min(0.05, (agora - ultimo) / 1000);
@@ -300,7 +307,20 @@ export function Turntable({
         modo === "girar" ? "cursor-grab active:cursor-grabbing" : ""
       } ${className}`}
     >
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
+      {/* a sombra do render chega fraquinha às bordas do quadro: esmaece antes do limite,
+          para nunca aparecer um corte reto sobre o fundo */}
+      <canvas
+        ref={canvas}
+        className="absolute inset-0 h-full w-full"
+        style={{
+          maskImage:
+            "linear-gradient(to bottom, transparent 0, #000 2%, #000 97.5%, transparent 100%), linear-gradient(to right, transparent 0, #000 4%, #000 96%, transparent 100%)",
+          maskComposite: "intersect",
+          WebkitMaskComposite: "source-in",
+          WebkitMaskImage:
+            "linear-gradient(to bottom, transparent 0, #000 2%, #000 97.5%, transparent 100%), linear-gradient(to right, transparent 0, #000 4%, #000 96%, transparent 100%)",
+        }}
+      />
     </div>
   );
 }
